@@ -4,7 +4,7 @@ ini_set('display_errors', 0);
 
 // ========== НАСТРОЙКИ ==========
 define('VK_SECRET',       'mysecretfpvk1');
-define('VK_CONFIRMATION', 'd46d9fbc');
+define('VK_CONFIRMATION', '7661e7d9');
 define('VK_GROUP_ID',      137618782);
 define('VK_TOKEN',        'vk1.a.h7XxvI4gP_baGj4noQfhZInwZOWG7cg_7wmZJREICvUkyTHrG6FkdkAg6UXYAZfhHe8h7jDPJ4Eh71X1VE5PTexqQ3oEyPMtd9-VZ2IecjE7Y4LSLTVegSvp1T2PdWJahO31GcggFGjfdVHKNnaU-Y-8udTBjxVKE0lQGcy4zR1LWq3yjZ_qQl0bCnesvS_nXVCiQIw1AGH8gYvhLSMwoA');
 define('FP_SECRET',       '2kBSSKdHKKff5fEE743RS2dTtfdD5KfS2GAEeDbSah25srzkfi5298GseNY8i5R8BbDFEFkFRaz7sThA6bk5aYiey7dG2TEkZ7TnB7Td7ean3iNTk3NnH2t6TABGf6T53Dfrz4yt7zGZGhFY9e8H5sDNS4f2Y4RKt24RQi9KHGydS32R7Zk3dQBYFGGrAk3S9SzQ5ynB5HEHAsktdBffbH4HdA2ENQhNtFni4DKYadsBzFTD64H7ABFE3s');
