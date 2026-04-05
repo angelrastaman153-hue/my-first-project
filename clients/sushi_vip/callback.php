@@ -4,7 +4,7 @@ ini_set('display_errors', 0);
 
 // ========== НАСТРОЙКИ ==========
 define('VK_SECRET',       'ArastamaN45');
-define('VK_CONFIRMATION', '480af033');
+define('VK_CONFIRMATION', '41cde5f3');
 define('VK_GROUP_ID',      50839877);
 define('VK_TOKEN',        'vk1.a.8VFGVqhN5e8Ep0FNQgjKS-SqX8YIF1_vbEbsL4ynYCUllaayecjw-BnvWrbR4M6oVU00l2uVZ2FTuU7oEaimYqW1lddOWxF3jBbzm251eUTCcNAYe-UC_KLCBSSEQ0jBDlZbGj48yGrEB4J8hPWKV10tmVm7DOHD84XwtV_l8VvBGkKvSuuoWjPAO9l82Ribltw6EeK2DYeHTpXts-9IeQ');
 define('FP_SECRET',       '2kBSSKdHKKff5fEE743RS2dTtfdD5KfS2GAEeDbSah25srzkfi5298GseNY8i5R8BbDFEFkFRaz7sThA6bk5aYiey7dG2TEkZ7TnB7Td7ean3iNTk3NnH2t6TABGf6T53Dfrz4yt7zGZGhFY9e8H5sDNS4f2Y4RKt24RQi9KHGydS32R7Zk3dQBYFGGrAk3S9SzQ5ynB5HEHAsktdBffbH4HdA2ENQhNtFni4DKYadsBzFTD64H7ABFE3s');
