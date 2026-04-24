@@ -58,13 +58,17 @@ if ($data['type'] === 'market_order_new') {
 
     $vk_data = json_decode($vk_response, true);
 
-    // Берём товары из полного ответа VK API, иначе из превью
-    if (!empty($vk_data['response']['order']['preview_order_items'])) {
+    // Берём товары: order.items — полный список без ограничений;
+    // preview_order_items ограничен 5 позициями, используем как запасной вариант
+    if (!empty($vk_data['response']['order']['items'])) {
+        $items_list = $vk_data['response']['order']['items'];
+        $items_source = 'vk_api_items';
+    } elseif (!empty($vk_data['response']['order']['preview_order_items'])) {
         $items_list = $vk_data['response']['order']['preview_order_items'];
-        $items_source = 'vk_api';
+        $items_source = 'vk_api_preview';
     } else {
         $items_list = !empty($order['items']) ? $order['items'] : (isset($order['preview_order_items']) ? $order['preview_order_items'] : array());
-        $items_source = 'preview';
+        $items_source = 'webhook';
     }
 
     $products   = array();
