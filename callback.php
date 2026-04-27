@@ -9,7 +9,36 @@ define('VK_GROUP_ID',      137618782);
 define('VK_TOKEN',        'vk1.a.h7XxvI4gP_baGj4noQfhZInwZOWG7cg_7wmZJREICvUkyTHrG6FkdkAg6UXYAZfhHe8h7jDPJ4Eh71X1VE5PTexqQ3oEyPMtd9-VZ2IecjE7Y4LSLTVegSvp1T2PdWJahO31GcggFGjfdVHKNnaU-Y-8udTBjxVKE0lQGcy4zR1LWq3yjZ_qQl0bCnesvS_nXVCiQIw1AGH8gYvhLSMwoA');
 define('FP_SECRET',       '2kBSSKdHKKff5fEE743RS2dTtfdD5KfS2GAEeDbSah25srzkfi5298GseNY8i5R8BbDFEFkFRaz7sThA6bk5aYiey7dG2TEkZ7TnB7Td7ean3iNTk3NnH2t6TABGf6T53Dfrz4yt7zGZGhFY9e8H5sDNS4f2Y4RKt24RQi9KHGydS32R7Zk3dQBYFGGrAk3S9SzQ5ynB5HEHAsktdBffbH4HdA2ENQhNtFni4DKYadsBzFTD64H7ABFE3s');
 define('FP_API_URL',      'https://app.frontpad.ru/api/index.php?new_order');
+
+// CRM-love (fan-out: тот же заказ, без поломки FP-флоу)
+define('CRM_LOVE_URL', 'https://test.xn--90acqmqobo9b7bse.xn--p1ai/api/v1/public/orders/from-vk');
+define('CRM_LOVE_KEY', '81bd31948e49f61858ec51c15fefc7cd953d95e219719a5511b21bb3887e0a04');
 // ================================
+
+// Разбирает строку адреса из ВК на улицу/дом/квартиру.
+// Кладём всё, что не разобралось, в raw — на стороне CRM поле сохраняется.
+function parse_vk_address($raw) {
+    $raw = trim((string)$raw);
+    $r = array('city' => 'Курган', 'street' => '', 'house' => '', 'apartment' => '', 'raw' => $raw);
+    if ($raw === '') return $r;
+
+    if (preg_match('/(?:кв\.?|квартира)\s*([0-9]+[A-Za-zА-Яа-я]?)/u', $raw, $m)) {
+        $r['apartment'] = $m[1];
+    }
+    if (preg_match('/(?:д\.?|дом)\s*([0-9]+[A-Za-zА-Яа-я]?)/u', $raw, $m)) {
+        $r['house'] = $m[1];
+    } elseif (preg_match('/,\s*([0-9]+[A-Za-zА-Яа-я]?)\b/u', $raw, $m)) {
+        $r['house'] = $m[1];
+    }
+
+    $tmp = $raw;
+    $tmp = preg_replace('/^г\.?\s*[А-ЯЁа-яё\-]+\s*,?\s*/u', '', $tmp);
+    $tmp = preg_replace('/^(?:ул\.?|улица|пр-т|проспект|пер\.?|переулок|б-р|бульвар|мкр\.?|микрорайон)\s*/u', '', $tmp);
+    if (preg_match('/^([^0-9,]+)/u', $tmp, $m)) {
+        $r['street'] = trim($m[1], " .,\t\n\r\0\x0B");
+    }
+    return $r;
+}
 
 $input = file_get_contents('php://input');
 file_put_contents(__DIR__ . '/vk_log.txt', date('Y-m-d H:i:s') . "\n" . $input . "\n\n", FILE_APPEND);
@@ -73,6 +102,7 @@ if ($data['type'] === 'market_order_new') {
 
     $products   = array();
     $quantities = array();
+    $titles     = array();
     $skipped    = array();
 
     foreach ((array)$items_list as $key => $item) {
@@ -88,6 +118,7 @@ if ($data['type'] === 'market_order_new') {
         if ($sku) {
             $products[$key]   = $sku;
             $quantities[$key] = isset($item['quantity']) ? (int)$item['quantity'] : 1;
+            $titles[$key]     = $title;
         } else {
             $skipped[] = $title;
         }
@@ -132,6 +163,49 @@ if ($data['type'] === 'market_order_new') {
     curl_close($ch);
 
     file_put_contents(__DIR__ . '/vk_log.txt', date('Y-m-d H:i:s') . " FP result: " . $fp_result . "\n\n", FILE_APPEND);
+
+    // ── Fan-out в CRM-love ────────────────────────────────────────────
+    // Не блокирует FP-флоу: короткий тайм-аут, любая ошибка — только в лог.
+    $crm_items = array();
+    foreach ($products as $key => $sku) {
+        $crm_items[] = array(
+            'sku'      => (string)$sku,
+            'quantity' => (int)$quantities[$key],
+            'title'    => isset($titles[$key]) ? $titles[$key] : '',
+        );
+    }
+    $crm_payload = json_encode(array(
+        'vk_order_id' => (string)$order_id,
+        'phone'       => (string)$phone,
+        'name'        => (string)$name,
+        'address'     => parse_vk_address($street),
+        'comment'     => (string)$comment,
+        'items'       => $crm_items,
+    ), JSON_UNESCAPED_UNICODE);
+
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL,            CRM_LOVE_URL);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
+    curl_setopt($ch, CURLOPT_TIMEOUT,        5);
+    curl_setopt($ch, CURLOPT_POST,           true);
+    curl_setopt($ch, CURLOPT_POSTFIELDS,     $crm_payload);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, array(
+        'Content-Type: application/json',
+        'X-Integration-Key: ' . CRM_LOVE_KEY,
+    ));
+    $crm_result   = curl_exec($ch);
+    $crm_httpcode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $crm_error    = curl_error($ch);
+    curl_close($ch);
+
+    file_put_contents(__DIR__ . '/vk_log.txt',
+        date('Y-m-d H:i:s') . " CRM result: HTTP=" . $crm_httpcode
+        . " body=" . $crm_result
+        . ($crm_error ? " err=" . $crm_error : '') . "\n\n",
+        FILE_APPEND);
 }
 
 echo 'ok';
