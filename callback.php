@@ -15,28 +15,78 @@ define('CRM_LOVE_URL', 'https://test.xn--90acqmqobo9b7bse.xn--p1ai/api/v1/public
 define('CRM_LOVE_KEY', '81bd31948e49f61858ec51c15fefc7cd953d95e219719a5511b21bb3887e0a04');
 // ================================
 
-// Разбирает строку адреса из ВК на улицу/дом/квартиру.
-// Кладём всё, что не разобралось, в raw — на стороне CRM поле сохраняется.
+// Разбирает строку адреса из ВК Маркета.
+// Реальный формат:
+//   "Курган, Улица, дом: <улица> <номер>, Подъезд: X, Этаж: Y, Квартира/офис: Z"
+// Иногда "<улица>" приходит как "<город>, <улица>" — берём последний не-числовой
+// токен в части до "Подъезд:".
 function parse_vk_address($raw) {
     $raw = trim((string)$raw);
-    $r = array('city' => 'Курган', 'street' => '', 'house' => '', 'apartment' => '', 'raw' => $raw);
+    $r = array(
+        'city'      => 'Курган',
+        'street'    => '',
+        'house'     => '',
+        'apartment' => '',
+        'entrance'  => '',
+        'floor'     => '',
+        'raw'       => $raw,
+    );
     if ($raw === '') return $r;
 
-    if (preg_match('/(?:кв\.?|квартира)\s*([0-9]+[A-Za-zА-Яа-я]?)/u', $raw, $m)) {
-        $r['apartment'] = $m[1];
-    }
-    if (preg_match('/(?:д\.?|дом)\s*([0-9]+[A-Za-zА-Яа-я]?)/u', $raw, $m)) {
-        $r['house'] = $m[1];
-    } elseif (preg_match('/,\s*([0-9]+[A-Za-zА-Яа-я]?)\b/u', $raw, $m)) {
-        $r['house'] = $m[1];
+    // Метки с двоеточием
+    if (preg_match('/Подъезд\s*:\s*([^,]+)/u',         $raw, $m)) $r['entrance']  = trim($m[1]);
+    if (preg_match('/Этаж\s*:\s*([^,]+)/u',            $raw, $m)) $r['floor']     = trim($m[1]);
+    if (preg_match('/(?:Квартира\/офис|Квартира|Офис)\s*:\s*([^,]+)/u', $raw, $m)) $r['apartment'] = trim($m[1]);
+    if (preg_match('/Код домофона\s*:\s*([^,]+)/u',    $raw, $m)) {
+        // храним в комментарии — структурного поля под код домофона у нас нет
+        $r['intercom'] = trim($m[1]);
     }
 
-    $tmp = $raw;
-    $tmp = preg_replace('/^г\.?\s*[А-ЯЁа-яё\-]+\s*,?\s*/u', '', $tmp);
-    $tmp = preg_replace('/^(?:ул\.?|улица|пр-т|проспект|пер\.?|переулок|б-р|бульвар|мкр\.?|микрорайон)\s*/u', '', $tmp);
-    if (preg_match('/^([^0-9,]+)/u', $tmp, $m)) {
-        $r['street'] = trim($m[1], " .,\t\n\r\0\x0B");
+    // Часть с улицей+домом: после "дом:" и до первой метки (Подъезд/Этаж/Квартира/Код)
+    $street_house = '';
+    if (preg_match('/дом\s*:\s*(.+?)(?=,\s*(?:Подъезд|Этаж|Квартира|Код домофона)\s*:|$)/u', $raw, $m)) {
+        $street_house = trim($m[1], " ,.\t\n\r\0\x0B");
     }
+
+    if ($street_house !== '') {
+        // Может быть "Курган, проспект Конституции, 77Б" — режем по запятым.
+        // Последний токен — номер дома; предыдущий — название улицы.
+        $parts = array_map('trim', explode(',', $street_house));
+        $parts = array_values(array_filter($parts, function($p){ return $p !== ''; }));
+
+        // Последний токен с числом → дом
+        for ($i = count($parts) - 1; $i >= 0; $i--) {
+            if (preg_match('/^\s*([0-9]+[A-Za-zА-Яа-я\/\-]*)\s*$/u', $parts[$i], $mm)) {
+                $r['house'] = $mm[1];
+                array_splice($parts, $i, 1);
+                break;
+            }
+        }
+        // Если ни один токен не оказался чистым числом — попробуем вытащить из конца строки
+        if ($r['house'] === '' && preg_match('/(\d+[A-Za-zА-Яа-я\/\-]*)\s*$/u', $street_house, $mm)) {
+            $r['house'] = $mm[1];
+            $street_house = trim(preg_replace('/(\d+[A-Za-zА-Яа-я\/\-]*)\s*$/u', '', $street_house), " ,.");
+            $parts = array_map('trim', explode(',', $street_house));
+            $parts = array_values(array_filter($parts, function($p){ return $p !== ''; }));
+        }
+
+        if (!empty($parts)) {
+            // Берём последний оставшийся как улицу (если их несколько,
+            // первые токены — уточнение города)
+            $street = $parts[count($parts) - 1];
+            $street = preg_replace('/^(?:ул\.?|улица|пр-т|проспект|пер\.?|переулок|б-р|бульвар|мкр\.?|микрорайон)\s+/u', '', $street);
+            $r['street'] = trim($street, " .,\t\n\r\0\x0B");
+        }
+    }
+
+    // Город — берём из первого токена до "Улица" / "дом:", если он не пустой
+    if (preg_match('/^([^,]+),/u', $raw, $m)) {
+        $cityCandidate = trim($m[1]);
+        if ($cityCandidate !== '' && mb_strtolower($cityCandidate) !== 'улица') {
+            $r['city'] = $cityCandidate;
+        }
+    }
+
     return $r;
 }
 
